@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:hireup/disable_people/register.dart';
 import 'package:hireup/organization/registerorganzation.dart';
 import 'package:hireup/sign_in_screens/login.dart';
 import 'package:hireup/sign_in_screens/registerscreen.dart';
@@ -82,17 +83,16 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   ),
                 ),
 
-                SizedBox(height: 30.h),
+                SizedBox(height: 20.h),
 
                 Center(
                   child: Image.asset(
                     'assets/images/splash-removebg-preview 1.png',
-                    height: 120.h,
-                    // تم إزالة خاصية الـ color هنا لتظل الصورة بألوانها الأصلية
+                    height: 100.h,
                   ),
                 ),
 
-                SizedBox(height: 30.h),
+                SizedBox(height: 20.h),
 
                 Center(
                   child: Text(
@@ -118,8 +118,9 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   ),
                 ),
 
-                SizedBox(height: 45.h),
+                SizedBox(height: 30.h),
 
+                // الخيار الأول
                 _buildRoleCard(
                   role: 'Orgainzation',
                   description: 'Discover jobs and build your career',
@@ -129,12 +130,25 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   subTextColor: secondaryTextColor,
                 ),
 
-                SizedBox(height: 20.h),
+                SizedBox(height: 15.h),
 
+                // الخيار الثاني
                 _buildRoleCard(
                   role: 'Employer',
                   description: 'Hire top talents for your business',
                   icon: Icons.business_rounded,
+                  cardColor: cardColor,
+                  textColor: primaryTextColor,
+                  subTextColor: secondaryTextColor,
+                ),
+
+                SizedBox(height: 15.h),
+
+                // الخيار الثالث المضاف (ذوي الهمم)
+                _buildRoleCard(
+                  role: 'People of Determination',
+                  description: 'Find accessible jobs and supportive tools',
+                  icon: Icons.accessible_forward_rounded,
                   cardColor: cardColor,
                   textColor: primaryTextColor,
                   subTextColor: secondaryTextColor,
@@ -153,11 +167,20 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                                     const OrganizationRegistrationScreen(),
                               ),
                             );
-                          } else {
+                          } else if (_selectedRole == 'Employer') {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
                                 builder: (context) => const Registerscreen(),
+                              ),
+                            );
+                          } else {
+                            // التوجيه لخانة ذوي الهمم (يمكنك توجيهها لصفحة التسجيل العادية)
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) =>
+                                    const SpecialNeedsRegisterScreen(),
                               ),
                             );
                           }
@@ -234,7 +257,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         scale: isSelected ? 1.03 : 1,
         duration: const Duration(milliseconds: 250),
         child: Container(
-          padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 22.h),
+          padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 15.h),
           decoration: BoxDecoration(
             color: cardColor,
             borderRadius: BorderRadius.circular(24.r),
@@ -279,7 +302,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                     Text(
                       role,
                       style: TextStyle(
-                        fontSize: 18.sp,
+                        fontSize: 17.sp,
                         fontWeight: FontWeight.w800,
                         color: textColor,
                       ),
@@ -287,7 +310,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                     SizedBox(height: 4.h),
                     Text(
                       description,
-                      style: TextStyle(fontSize: 13.sp, color: subTextColor),
+                      style: TextStyle(fontSize: 12.sp, color: subTextColor),
                     ),
                   ],
                 ),
