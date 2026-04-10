@@ -1,17 +1,74 @@
+import 'dart:io'; // لازم نضيف ده عشان نستخدم File
 import 'package:flutter/material.dart';
+import 'package:hireup/model/user_model.dart';
+import 'package:hireup/model/user_service.dart';
+import 'package:image_picker/image_picker.dart';
 
-class PersonalInfoScreen extends StatelessWidget {
-  const PersonalInfoScreen({super.key});
+class PersonalInfoScreen extends StatefulWidget {
+  final String token; // لازم نبعت التوكن عشان الـ API
+  const PersonalInfoScreen({super.key, required this.token});
+
+  @override
+  State<PersonalInfoScreen> createState() => _PersonalInfoScreenState();
+}
+
+class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
+  UserProfileModel? userProfile; // الموديل اللي ضفتيه
+  bool isLoading = true;
+  String? _localImagePath; // متغير لحفظ مسار الصورة محلياً عشان تثبت فوراً
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserData();
+  }
+
+  // استخدام كلاس السيرفيس اللي ضفتيه
+  Future<void> _loadUserData() async {
+    final service = UserService();
+    final data = await service.getUserProfile(widget.token);
+    if (mounted) {
+      setState(() {
+        userProfile = data;
+        isLoading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    // 1. تحديد حالة الثيم والألوان المتغيرة
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // شاشة تحميل لحد ما البيانات تيجي
+    if (isLoading) {
+      return const Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(color: Color(0xff35CA60)),
+        ),
+      );
+    }
 
+    // لو حصل مشكلة في التحميل أو السيرفر واقع
+    if (userProfile == null) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text("Failed to load profile. Check connection."),
+              const SizedBox(height: 10),
+              ElevatedButton(
+                onPressed: _loadUserData,
+                child: const Text("Retry"),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     const Color primaryGreen = Color(0xff35CA60);
     const Color darkGreen = Color(0xFF0B6A4D);
 
-    // الألوان الديناميكية
     final Color scaffoldBg = isDark
         ? const Color(0xFF121212)
         : const Color(0xFFF8FAFC);
@@ -26,7 +83,7 @@ class PersonalInfoScreen extends StatelessWidget {
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 220, // رقم ثابت بدل .h
+            expandedHeight: 220,
             pinned: true,
             elevation: 0,
             stretch: true,
@@ -35,7 +92,7 @@ class PersonalInfoScreen extends StatelessWidget {
               icon: const Icon(
                 Icons.arrow_back_ios,
                 color: Colors.white,
-                size: 20, // رقم ثابت بدل .sp
+                size: 20,
               ),
               onPressed: () => Navigator.pop(context),
             ),
@@ -52,35 +109,110 @@ class PersonalInfoScreen extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     const SizedBox(height: 40),
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white.withOpacity(0.5),
-                          width: 2,
+                    GestureDetector(
+                      onTap: () async {
+                        final ImagePicker picker = ImagePicker();
+                        final XFile? image = await picker.pickImage(
+                          source: ImageSource.gallery,
+                        );
+
+                        if (image != null) {
+                          // تحديث الحالة فوراً لعرض الصورة المختارة محلياً
+                          setState(() {
+                            _localImagePath = image.path;
+                          });
+
+                          final service = UserService();
+                          // استخدام اسم الحقل 'Image' كما في السواجر
+                          String? newImageUrl = await service
+                              .uploadProfilePicture(widget.token, image.path);
+
+                          if (newImageUrl != null) {
+                            // تحديث الموديل محلياً لضمان ثبات الصورة
+                            setState(() {
+                              userProfile = UserProfileModel(
+                                id: userProfile!.id,
+                                email: userProfile!.email,
+                                firstName: userProfile!.firstName,
+                                lastName: userProfile!.lastName,
+                                skills: userProfile!.skills,
+                                profilePictureUrl: newImageUrl,
+                                jobTitle: userProfile!.jobTitle,
+                                phoneNumber: userProfile!.phoneNumber,
+                                location: userProfile!.location,
+                                birthday: userProfile!.birthday,
+                                gender: userProfile!.gender,
+                              );
+                              _localImagePath = null;
+                            });
+
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text("Profile Picture Updated!"),
+                              ),
+                            );
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text("Failed to upload image"),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.5),
+                            width: 2,
+                          ),
                         ),
-                      ),
-                      child: const CircleAvatar(
-                        radius: 45, // رقم ثابت بدل .r
-                        backgroundImage: AssetImage(
-                          'assets/images/Ellipse.png',
+                        child: CircleAvatar(
+                          radius: 45,
+                          backgroundColor:
+                              Colors.white24, // تجنب اللون البنفسجي
+                          backgroundImage: _localImagePath != null
+                              ? FileImage(File(_localImagePath!))
+                                    as ImageProvider
+                              : (userProfile?.profilePictureUrl != null
+                                    ? NetworkImage(
+                                            userProfile!.profilePictureUrl!
+                                                .replaceAll(
+                                                  'localhost',
+                                                  '10.0.2.2',
+                                                ), // حل مشكلة الاتصال
+                                          )
+                                          as ImageProvider
+                                    : const AssetImage(
+                                        'assets/images/Ellipse.png',
+                                      )),
+                          child:
+                              (userProfile?.profilePictureUrl == null &&
+                                  _localImagePath == null)
+                              ? const Icon(
+                                  Icons.camera_alt,
+                                  color: Colors.white,
+                                  size: 25,
+                                )
+                              : null,
                         ),
                       ),
                     ),
                     const SizedBox(height: 12),
-                    const Text(
-                      "Haley Jessica",
-                      style: TextStyle(
+                    Text(
+                      "${userProfile!.firstName} ${userProfile!.lastName}",
+                      style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 22, // رقم ثابت بدل .sp
+                        fontSize: 22,
                         fontWeight: FontWeight.bold,
                         letterSpacing: 0.8,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      "haley.jessica@example.com",
+                      userProfile!.email,
                       style: TextStyle(
                         color: Colors.white.withOpacity(0.85),
                         fontSize: 14,
@@ -91,7 +223,6 @@ class PersonalInfoScreen extends StatelessWidget {
               ),
             ),
           ),
-
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 25, 20, 40),
@@ -100,7 +231,6 @@ class PersonalInfoScreen extends StatelessWidget {
                 children: [
                   _buildSectionTitle("General Information", primaryTextColor),
                   const SizedBox(height: 12),
-
                   _buildInfoCard(
                     cardColor: cardColor,
                     isDark: isDark,
@@ -108,37 +238,35 @@ class PersonalInfoScreen extends StatelessWidget {
                       _buildInfoTile(
                         Icons.person_outline,
                         "Full Name",
-                        "Haley Jessica",
+                        "${userProfile!.firstName} ${userProfile!.lastName}",
                         primaryTextColor,
                       ),
                       _buildDivider(dividerColor),
                       _buildInfoTile(
                         Icons.work_outline,
                         "Job Title",
-                        "UX Designer",
+                        userProfile?.jobTitle ?? "Not Specified",
                         primaryTextColor,
                       ),
                       _buildDivider(dividerColor),
                       _buildInfoTile(
                         Icons.cake_outlined,
                         "Birthday",
-                        "15 June 1998",
+                        userProfile?.birthday ?? "15 June 1998",
                         primaryTextColor,
                       ),
                       _buildDivider(dividerColor),
                       _buildInfoTile(
                         Icons.transgender,
                         "Gender",
-                        "Female",
+                        userProfile?.gender ?? "Female",
                         primaryTextColor,
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 25),
                   _buildSectionTitle("Contact Details", primaryTextColor),
                   const SizedBox(height: 12),
-
                   _buildInfoCard(
                     cardColor: cardColor,
                     isDark: isDark,
@@ -146,33 +274,45 @@ class PersonalInfoScreen extends StatelessWidget {
                       _buildInfoTile(
                         Icons.phone_android,
                         "Phone",
-                        "+20 123 456 7890",
+                        userProfile?.phoneNumber ?? "+20 123 456 7890",
                         primaryTextColor,
                       ),
                       _buildDivider(dividerColor),
                       _buildInfoTile(
                         Icons.location_on_outlined,
                         "Location",
-                        "Cairo, Egypt",
+                        userProfile?.location ?? "Cairo, Egypt",
                         primaryTextColor,
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 40),
-
                   GestureDetector(
-                    onTap: () {
-                      // تعديل البيانات
+                    onTap: () async {
+                      // هنا بنعمل Update تجريبي عشان نختم الربط
+                      final service = UserService();
+                      bool success = await service
+                          .updateUserProfile(widget.token, {
+                            "firstName": userProfile!.firstName,
+                            "lastName": userProfile!.lastName,
+                            "location": userProfile?.location ?? "New Cairo",
+                            "phoneNumber":
+                                userProfile?.phoneNumber ?? "0123456789",
+                          });
+
+                      if (success) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text("Profile Updated!")),
+                        );
+                        _loadUserData();
+                      }
                     },
                     child: Container(
                       width: double.infinity,
-                      height: 55, // رقم ثابت
+                      height: 55,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(15),
                         gradient: const LinearGradient(
-                          begin: Alignment.topRight,
-                          end: Alignment.bottomLeft,
                           colors: [darkGreen, primaryGreen],
                         ),
                         boxShadow: [
@@ -250,11 +390,11 @@ class PersonalInfoScreen extends StatelessWidget {
           color: const Color(0xff35CA60).withOpacity(0.1),
           borderRadius: BorderRadius.circular(10),
         ),
-        child: Icon(icon, color: Color(0xff35CA60), size: 22),
+        child: Icon(icon, color: const Color(0xff35CA60), size: 22),
       ),
       title: Text(
         label,
-        style: TextStyle(
+        style: const TextStyle(
           color: Colors.grey,
           fontSize: 12,
           fontWeight: FontWeight.w500,

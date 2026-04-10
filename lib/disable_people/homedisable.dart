@@ -240,7 +240,7 @@ class _HomeScreennState extends State<HomeScreenn> {
         ),
         CircleAvatar(
           radius: 25.r,
-          backgroundImage: const AssetImage('assets/images/user.png'),
+          backgroundImage: AssetImage('assets/images/mac.png'),
         ),
       ],
     );
