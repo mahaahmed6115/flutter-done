@@ -5,6 +5,9 @@ import 'package:hireup/message_screens/messagescreen.dart';
 import 'package:hireup/profile_menu/ProfileMenu.dart';
 import 'package:hireup/saved.dart';
 import 'package:hireup/service/job_service.dart';
+import 'package:hireup/constant.dart'; // استدعاء التوكن المركزي
+import 'package:hireup/model/user_model.dart';
+import 'package:hireup/model/user_service.dart';
 import 'Notifcations.dart';
 import 'ai/ElevenLabsWebView.dart';
 import 'model/job_model.dart';
@@ -39,6 +42,8 @@ class Homepage extends StatefulWidget {
 
 class _HomepageState extends State<Homepage> {
   int _currentIndex = 0;
+  UserProfileModel? userProfile; // بيانات صاحب التوكن
+  bool isLoadingData = true;
 
   final List<PromoData> _promoItems = [
     PromoData(
@@ -66,6 +71,24 @@ class _HomepageState extends State<Homepage> {
       color: const Color(0xFF5A7863),
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserData(); // تحميل بيانات Zaza أول ما الصفحة تفتح
+  }
+
+  Future<void> _loadUserData() async {
+    final service = UserService();
+    // استخدام التوكن المركزي من constant.dart
+    final data = await service.getUserProfile(AppConstants.userToken);
+    if (mounted) {
+      setState(() {
+        userProfile = data;
+        isLoadingData = false;
+      });
+    }
+  }
 
   void _toggleSaveJob(Job job) {
     setState(() {
@@ -194,11 +217,9 @@ class _HomepageState extends State<Homepage> {
             onTap: () => setState(() => item.isFlipped = !item.isFlipped),
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 600),
-              // الحركة دي (Curves.easeInOut) هي اللي بتخليها ناعمة وسلسة
               switchInCurve: Curves.easeInOut,
               switchOutCurve: Curves.easeInOut.flipped,
               transitionBuilder: (child, animation) {
-                // بنعمل لفة بسيطة ومباشرة
                 final rotate = Tween(
                   begin: math.pi,
                   end: 0.0,
@@ -208,11 +229,10 @@ class _HomepageState extends State<Homepage> {
                   animation: rotate,
                   child: child,
                   builder: (_, child) {
-                    // المنظور (Perspective) هنا ثابت وبسيط عشان ميضربش
                     return Transform(
                       alignment: Alignment.center,
                       transform: Matrix4.identity()
-                        ..setEntry(3, 2, 0.001) // تأثير الـ 3D البسيط
+                        ..setEntry(3, 2, 0.001)
                         ..rotateY(rotate.value),
                       child: child,
                     );
@@ -236,17 +256,13 @@ class _HomepageState extends State<Homepage> {
       margin: EdgeInsets.only(right: 15.w),
       child: Stack(
         children: [
-          // الخلفية الأساسية مع Gradient
           Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(30.r),
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  item.color, // اللون الأصلي للكارت
-                  item.color.withBlue(100).withOpacity(0.8), // درجة متداخلة
-                ],
+                colors: [item.color, item.color.withBlue(100).withOpacity(0.8)],
               ),
               boxShadow: [
                 BoxShadow(
@@ -257,7 +273,6 @@ class _HomepageState extends State<Homepage> {
               ],
             ),
           ),
-          // شكل النجوم / الدوائر الجمالية في الخلفية
           Positioned(
             right: -20,
             top: -20,
@@ -283,7 +298,6 @@ class _HomepageState extends State<Homepage> {
               backgroundColor: Colors.white.withOpacity(0.2),
             ),
           ),
-          // المحتوى
           Padding(
             padding: EdgeInsets.all(22.r),
             child: Column(
@@ -342,7 +356,6 @@ class _HomepageState extends State<Homepage> {
       child: Stack(
         clipBehavior: Clip.antiAlias,
         children: [
-          // 1. صورة الخلفية واضحة
           Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(30.r),
@@ -356,8 +369,6 @@ class _HomepageState extends State<Homepage> {
               ),
             ),
           ),
-
-          // 2. طبقة شفافة جداً (Gradient) عشان الصورة تبان والكلام يتقرأ
           Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(30.r),
@@ -371,15 +382,12 @@ class _HomepageState extends State<Homepage> {
               ),
             ),
           ),
-
-          // 3. المحتوى
           Center(
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: 20.r, vertical: 15.r),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // أيقونة عادية بدل النجمة
                   Container(
                     padding: EdgeInsets.all(8.r),
                     decoration: BoxDecoration(
@@ -388,13 +396,12 @@ class _HomepageState extends State<Homepage> {
                       border: Border.all(color: Colors.white.withOpacity(0.1)),
                     ),
                     child: Icon(
-                      Icons.info_outline_rounded, // الأيقونة الجديدة
-                      color: Colors.white, // خليتها أبيض عشان تنطق مع الخلفية
+                      Icons.info_outline_rounded,
+                      color: Colors.white,
                       size: 24.sp,
                     ),
                   ),
                   SizedBox(height: 12.h),
-                  // النص مع ظل قوي عشان يبرز من الصورة
                   Flexible(
                     child: Text(
                       item.backDesc,
@@ -415,7 +422,6 @@ class _HomepageState extends State<Homepage> {
                     ),
                   ),
                   SizedBox(height: 10.h),
-                  // خط بلون الكارت الأصلي
                   Container(
                     width: 35.w,
                     height: 3.h,
@@ -447,7 +453,10 @@ class _HomepageState extends State<Homepage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Welcome to HireUP!',
+              // عرض اسم صاحب التوكن Zaza الحقيقي
+              userProfile != null
+                  ? 'Welcome, ${userProfile!.firstName}!'
+                  : 'Welcome to HireUP!',
               style: TextStyle(color: Colors.grey, fontSize: 14.sp),
             ),
             Text(
@@ -465,7 +474,18 @@ class _HomepageState extends State<Homepage> {
               showDialog(context: context, builder: (_) => const Profilemenu()),
           child: CircleAvatar(
             radius: 25.r,
-            backgroundImage: const AssetImage('assets/images/Ellipse.png'),
+            // عرض صورة صاحب التوكن الحقيقية
+            backgroundImage:
+                (userProfile?.profilePictureUrl != null &&
+                    userProfile!.profilePictureUrl!.isNotEmpty)
+                ? NetworkImage(
+                        userProfile!.profilePictureUrl!.replaceAll(
+                          'localhost',
+                          '10.0.2.2',
+                        ),
+                      )
+                      as ImageProvider
+                : const AssetImage('assets/images/Ellipse.png'),
           ),
         ),
       ],

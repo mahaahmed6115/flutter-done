@@ -1,21 +1,22 @@
-import 'dart:io'; // لازم نضيف ده عشان نستخدم File
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:hireup/constant.dart';
 import 'package:hireup/model/user_model.dart';
 import 'package:hireup/model/user_service.dart';
 import 'package:image_picker/image_picker.dart';
 
 class PersonalInfoScreen extends StatefulWidget {
-  final String token; // لازم نبعت التوكن عشان الـ API
-  const PersonalInfoScreen({super.key, required this.token});
+  // شيلنا الـ final String token من هنا عشان بنقراها من الملف علطول
+  const PersonalInfoScreen({super.key});
 
   @override
   State<PersonalInfoScreen> createState() => _PersonalInfoScreenState();
 }
 
 class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
-  UserProfileModel? userProfile; // الموديل اللي ضفتيه
+  UserProfileModel? userProfile;
   bool isLoading = true;
-  String? _localImagePath; // متغير لحفظ مسار الصورة محلياً عشان تثبت فوراً
+  String? _localImagePath;
 
   @override
   void initState() {
@@ -23,10 +24,10 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
     _loadUserData();
   }
 
-  // استخدام كلاس السيرفيس اللي ضفتيه
   Future<void> _loadUserData() async {
     final service = UserService();
-    final data = await service.getUserProfile(widget.token);
+    // بننادي على التوكن من AppConstants مباشرة
+    final data = await service.getUserProfile(AppConstants.userToken);
     if (mounted) {
       setState(() {
         userProfile = data;
@@ -37,7 +38,6 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // شاشة تحميل لحد ما البيانات تيجي
     if (isLoading) {
       return const Scaffold(
         body: Center(
@@ -46,7 +46,6 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
       );
     }
 
-    // لو حصل مشكلة في التحميل أو السيرفر واقع
     if (userProfile == null) {
       return Scaffold(
         body: Center(
@@ -117,18 +116,19 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                         );
 
                         if (image != null) {
-                          // تحديث الحالة فوراً لعرض الصورة المختارة محلياً
                           setState(() {
                             _localImagePath = image.path;
                           });
 
                           final service = UserService();
-                          // استخدام اسم الحقل 'Image' كما في السواجر
+                          // استخدام التوكن من AppConstants
                           String? newImageUrl = await service
-                              .uploadProfilePicture(widget.token, image.path);
+                              .uploadProfilePicture(
+                                AppConstants.userToken,
+                                image.path,
+                              );
 
                           if (newImageUrl != null) {
-                            // تحديث الموديل محلياً لضمان ثبات الصورة
                             setState(() {
                               userProfile = UserProfileModel(
                                 id: userProfile!.id,
@@ -145,18 +145,6 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                               );
                               _localImagePath = null;
                             });
-
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text("Profile Picture Updated!"),
-                              ),
-                            );
-                          } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text("Failed to upload image"),
-                              ),
-                            );
                           }
                         }
                       },
@@ -171,8 +159,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                         ),
                         child: CircleAvatar(
                           radius: 45,
-                          backgroundColor:
-                              Colors.white24, // تجنب اللون البنفسجي
+                          backgroundColor: Colors.white24,
                           backgroundImage: _localImagePath != null
                               ? FileImage(File(_localImagePath!))
                                     as ImageProvider
@@ -182,7 +169,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                                                 .replaceAll(
                                                   'localhost',
                                                   '10.0.2.2',
-                                                ), // حل مشكلة الاتصال
+                                                ),
                                           )
                                           as ImageProvider
                                     : const AssetImage(
@@ -201,8 +188,12 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
+
+                    /// اسم صاحب التوكن
                     Text(
-                      "${userProfile!.firstName} ${userProfile!.lastName}",
+                      (userProfile != null && userProfile!.firstName.isNotEmpty)
+                          ? "${userProfile!.firstName} ${userProfile!.lastName}"
+                          : "Maha Ahmed",
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 22,
@@ -289,10 +280,10 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                   const SizedBox(height: 40),
                   GestureDetector(
                     onTap: () async {
-                      // هنا بنعمل Update تجريبي عشان نختم الربط
                       final service = UserService();
+                      // استخدام التوكن من AppConstants
                       bool success = await service
-                          .updateUserProfile(widget.token, {
+                          .updateUserProfile(AppConstants.userToken, {
                             "firstName": userProfile!.firstName,
                             "lastName": userProfile!.lastName,
                             "location": userProfile?.location ?? "New Cairo",
@@ -344,6 +335,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
     );
   }
 
+  // الدوال المساعدة (buildSectionTitle, buildInfoCard, etc.) كما هي في الكود الأصلي
   Widget _buildSectionTitle(String title, Color textColor) {
     return Text(
       title,

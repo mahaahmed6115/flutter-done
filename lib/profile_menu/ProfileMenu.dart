@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:hireup/main.dart'; // مهم جداً عشان themeNotifier
-import 'package:hireup/model/user_model.dart'; // استيراد الموديل
-import 'package:hireup/model/user_service.dart'; // استيراد السيرفيس
+import 'package:hireup/constant.dart';
+import 'package:hireup/main.dart';
+import 'package:hireup/model/user_model.dart';
+import 'package:hireup/model/user_service.dart';
+
 import 'package:hireup/profile_menu/applications.dart';
 import 'package:hireup/profile_menu/firstaiscreen.dart';
 import 'package:hireup/profile_menu/personal.dart' show PersonalInfoScreen;
@@ -24,20 +26,16 @@ class _ProfilemenuState extends State<Profilemenu> {
   UserProfileModel? userProfile;
   bool isLoading = true;
 
-  // التوكن الجديد اللي بعتيه
-  final String token =
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIzY2I5Zjg2My0zZjU4LTRiNmMtOTBiZi00N2RlNTk0ZGQzZWQiLCJlbWFpbCI6Im1haGExMjNAZ21haWwuY29tIiwiZ2l2ZW5fbmFtZSI6Ik1haGEiLCJmYW1pbHlfbmFtZSI6IkFobWVkIiwianRpIjoiZDg4NWIyMzYtOWZmZC00NjE2LTg1MDgtYzM2Zjc5MGE1MmI3IiwiZXhwIjoxNzc1ODM0ODY3LCJpc3MiOiJIaXJlVXAiLCJhdWQiOiJIaXJlVXAgVXNlcnMifQ.mrYbY4BkdPvmk6lBOZ7rKH59tR8L3X_e_H47izbQm_g";
-
   @override
   void initState() {
     super.initState();
     _loadUserData();
   }
 
-  // تحميل البيانات الحقيقية للمنيو
   Future<void> _loadUserData() async {
     final service = UserService();
-    final data = await service.getUserProfile(token);
+    // استخدام التوكن من الملف الجاهز
+    final data = await service.getUserProfile(AppConstants.userToken);
     if (mounted) {
       setState(() {
         userProfile = data;
@@ -48,7 +46,6 @@ class _ProfilemenuState extends State<Profilemenu> {
 
   @override
   Widget build(BuildContext context) {
-    // تحديد حالة الثيم والألوان الديناميكية
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final dialogBgColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
     final primaryTextColor = isDark ? Colors.white : const Color(0xFF1A1D3D);
@@ -82,7 +79,6 @@ class _ProfilemenuState extends State<Profilemenu> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          // الاسم الحقيقي من الـ API
                           Text(
                             userProfile != null
                                 ? "${userProfile!.firstName} ${userProfile!.lastName}"
@@ -97,7 +93,6 @@ class _ProfilemenuState extends State<Profilemenu> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              // الوظيفة الحقيقية
                               Text(
                                 userProfile?.jobTitle ?? 'UX Designer',
                                 style: TextStyle(
@@ -147,7 +142,7 @@ class _ProfilemenuState extends State<Profilemenu> {
                                 context,
                                 MaterialPageRoute(
                                   builder: (context) =>
-                                      PersonalInfoScreen(token: token),
+                                      const PersonalInfoScreen(),
                                 ),
                               );
                             },
@@ -308,7 +303,6 @@ class _ProfilemenuState extends State<Profilemenu> {
                       ),
                     ),
             ),
-            // الصورة الشخصية الحقيقية
             Positioned(
               top: -50.h,
               child: Container(
@@ -325,7 +319,6 @@ class _ProfilemenuState extends State<Profilemenu> {
                         (userProfile?.profilePictureUrl != null &&
                             userProfile!.profilePictureUrl!.isNotEmpty)
                         ? NetworkImage(
-                                // بنبدل localhost بـ 10.0.2.2 عشان الموبايل يوصل للسيرفر صح
                                 userProfile!.profilePictureUrl!.replaceAll(
                                   'localhost',
                                   '10.0.2.2',

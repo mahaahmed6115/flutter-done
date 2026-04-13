@@ -1,10 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:hireup/constant.dart';
 import 'package:hireup/profile_menu/setting.dart';
-import 'package:hireup/main.dart'; // مهم عشان themeNotifier
+import 'package:hireup/main.dart';
+import 'package:hireup/model/user_model.dart';
+import 'package:hireup/model/user_service.dart';
 
-class ViewProfile extends StatelessWidget {
+class ViewProfile extends StatefulWidget {
   const ViewProfile({super.key});
+
+  @override
+  State<ViewProfile> createState() => _ViewProfileState(); // التصحيح هنا
+}
+
+class _ViewProfileState extends State<ViewProfile> {
+  // الاسم لازم يكون متطابق
+  UserProfileModel? userProfile;
+  bool isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserData();
+  }
+
+  Future<void> _loadUserData() async {
+    final service = UserService();
+    // بننادي على التوكن من ملف الثوابت
+    final data = await service.getUserProfile(AppConstants.userToken);
+    if (mounted) {
+      setState(() {
+        userProfile = data;
+        isLoading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -14,7 +44,6 @@ class ViewProfile extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: themeNotifier,
       builder: (context, currentMode, _) {
-        // اكتشاف حالة الدارك مود
         bool isDark;
         if (currentMode == ThemeMode.system) {
           isDark = MediaQuery.of(context).platformBrightness == Brightness.dark;
@@ -22,13 +51,21 @@ class ViewProfile extends StatelessWidget {
           isDark = currentMode == ThemeMode.dark;
         }
 
-        // تحديد الألوان الديناميكية
         final scaffoldBg = isDark ? const Color(0xFF121212) : Colors.grey[200];
         final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
         final primaryTextColor = isDark
             ? Colors.white
             : const Color(0xFF1A1D3D);
         final secondaryTextColor = isDark ? Colors.white70 : Colors.grey[700];
+
+        if (isLoading) {
+          return Scaffold(
+            backgroundColor: scaffoldBg,
+            body: const Center(
+              child: CircularProgressIndicator(color: themeGreen),
+            ),
+          );
+        }
 
         return Scaffold(
           backgroundColor: scaffoldBg,
@@ -38,7 +75,6 @@ class ViewProfile extends StatelessWidget {
                 Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    /// Gradient background (يفضل كما هو ليعطي هوية التطبيق)
                     Container(
                       height: 200.h,
                       decoration: BoxDecoration(
@@ -52,8 +88,6 @@ class ViewProfile extends StatelessWidget {
                         ),
                       ),
                     ),
-
-                    /// Back and Settings buttons
                     Positioned(
                       top: 40.h,
                       left: 20.w,
@@ -85,26 +119,34 @@ class ViewProfile extends StatelessWidget {
                         },
                       ),
                     ),
-
-                    /// Profile Image
                     Positioned(
                       bottom: -50.h,
                       left: MediaQuery.of(context).size.width / 2 - 50.w,
                       child: CircleAvatar(
                         radius: 50.r,
-                        backgroundImage: const AssetImage(
-                          'assets/images/Ellipse.png',
-                        ),
-                        backgroundColor: cardColor, // يتغير مع الثيم
+                        backgroundImage:
+                            (userProfile?.profilePictureUrl != null &&
+                                userProfile!.profilePictureUrl!.isNotEmpty)
+                            ? NetworkImage(
+                                    userProfile!.profilePictureUrl!.replaceAll(
+                                      'localhost',
+                                      '10.0.2.2',
+                                    ),
+                                  )
+                                  as ImageProvider
+                            : const AssetImage('assets/images/Ellipse.png'),
+                        backgroundColor: cardColor,
                       ),
                     ),
                   ],
                 ),
                 SizedBox(height: 60.h),
 
-                /// Name
+                /// اسم صاحب التوكن
                 Text(
-                  'Haley Jessica',
+                  (userProfile != null && userProfile!.firstName.isNotEmpty)
+                      ? "${userProfile!.firstName} ${userProfile!.lastName}"
+                      : 'Maha Ahmed',
                   style: TextStyle(
                     fontSize: 24.sp,
                     fontWeight: FontWeight.bold,
@@ -113,14 +155,12 @@ class ViewProfile extends StatelessWidget {
                 ),
                 SizedBox(height: 5.h),
 
-                /// Role
                 Text(
-                  'UX Designer | AI Enthusiast',
+                  userProfile?.jobTitle ?? 'UX Designer | AI Enthusiast',
                   style: TextStyle(fontSize: 14.sp, color: secondaryTextColor),
                 ),
                 SizedBox(height: 20.h),
 
-                /// Stats Card
                 _buildProfileCard(
                   isDark,
                   cardColor,
@@ -135,7 +175,6 @@ class ViewProfile extends StatelessWidget {
                 ),
                 SizedBox(height: 20.h),
 
-                /// About Me Card
                 _buildProfileCard(
                   isDark,
                   cardColor,
@@ -152,7 +191,8 @@ class ViewProfile extends StatelessWidget {
                       ),
                       SizedBox(height: 10.h),
                       Text(
-                        'Passionate UX Designer with experience building scalable and responsive mobile applications. Loves AI, design, and clean code.',
+                        userProfile?.bio ??
+                            'Passionate UX Designer with experience building scalable and responsive mobile applications.',
                         style: TextStyle(
                           fontSize: 14.sp,
                           color: secondaryTextColor,
@@ -163,7 +203,6 @@ class ViewProfile extends StatelessWidget {
                 ),
                 SizedBox(height: 20.h),
 
-                /// Skills Card
                 _buildProfileCard(
                   isDark,
                   cardColor,
@@ -182,13 +221,23 @@ class ViewProfile extends StatelessWidget {
                       Wrap(
                         spacing: 10.w,
                         runSpacing: 10.h,
-                        children: [
-                          _buildSkillChip('Flutter', themeGreen, isDark),
-                          _buildSkillChip('Dart', themeGreen, isDark),
-                          _buildSkillChip('Firebase', themeGreen, isDark),
-                          _buildSkillChip('AI', themeGreen, isDark),
-                          _buildSkillChip('UI/UX Design', themeGreen, isDark),
-                        ],
+                        children:
+                            (userProfile?.skills != null &&
+                                userProfile!.skills.isNotEmpty)
+                            ? userProfile!.skills
+                                  .map(
+                                    (skill) => _buildSkillChip(
+                                      skill,
+                                      themeGreen,
+                                      isDark,
+                                    ),
+                                  )
+                                  .toList()
+                            : [
+                                _buildSkillChip('Flutter', themeGreen, isDark),
+                                _buildSkillChip('Dart', themeGreen, isDark),
+                                _buildSkillChip('AI', themeGreen, isDark),
+                              ],
                       ),
                     ],
                   ),
@@ -202,7 +251,6 @@ class ViewProfile extends StatelessWidget {
     );
   }
 
-  /// Helper لتجنب تكرار كود الـ Card
   Widget _buildProfileCard(bool isDark, Color cardColor, Widget child) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 20.w),
@@ -211,7 +259,7 @@ class ViewProfile extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20.r),
         ),
-        elevation: isDark ? 2 : 5, // تقليل الظل في الدارك مود لشكل أرقى
+        elevation: isDark ? 2 : 5,
         child: Padding(padding: EdgeInsets.all(20.w), child: child),
       ),
     );
@@ -251,8 +299,8 @@ class ViewProfile extends StatelessWidget {
         fontWeight: FontWeight.w600,
         fontSize: 12.sp,
       ),
-      side: BorderSide.none, // إزالة الحدود الافتراضية
-      shape: StadiumBorder(),
+      side: BorderSide.none,
+      shape: const StadiumBorder(),
     );
   }
 }
