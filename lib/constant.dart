@@ -1,0 +1,6 @@
+// lib/constants.dart
+class AppConstants {
+  static const String userToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI4YmVkY2FkOS1hOTFiLTQwMjAtODcxMS1iNjdlNjM5NTFkOWQiLCJlbWFpbCI6Im5vaGEwMDBAZ21haWwuY29tIiwiZ2l2ZW5fbmFtZSI6Im5vaGEiLCJmYW1pbHlfbmFtZSI6IkFobWVkIiwianRpIjoiMmU4YmE5NTgtYTU1MS00ZmI4LWEwMTAtZWQ4MDBmMmMxNTA0IiwiZXhwIjoxNzc3NDkxNDg3LCJpc3MiOiJIaXJlVXAiLCJhdWQiOiJIaXJlVXAgVXNlcnMifQ.hwGIKyhxqu-MdJbtWPQvU_04LWQoC_eRotXuNootzeY";
+  static const String orgToken = "";
+
+}
