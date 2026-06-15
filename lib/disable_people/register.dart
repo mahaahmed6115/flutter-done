@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
-import 'package:hireup/disable_people/createdaccount.dart';
-import 'package:hireup/disable_people/verfications.dart';
+import 'dart:convert'; // مضاف لتحويل الداتا إلى JSON
+import 'package:http/http.dart' as http; // مضاف لعمل الـ POST Request
+import 'package:shared_preferences/shared_preferences.dart'; // مضاف لحفظ التوكن
+
+import 'disabilityTypePage.dart';
 
 class SpecialNeedsRegisterScreen extends StatefulWidget {
   const SpecialNeedsRegisterScreen({super.key});
@@ -16,64 +18,62 @@ class SpecialNeedsRegisterScreen extends StatefulWidget {
 
 class _SpecialNeedsRegisterScreenState
     extends State<SpecialNeedsRegisterScreen> {
-  bool isArabic = true;
-  int currentStep = 0;
+  bool isArabic = false;
+  bool _isLoading = false; // لمؤشر التحميل أثناء الـ Request
   final _formKey = GlobalKey<FormState>();
 
+  // الـ Controllers لجمع البيانات من الحقول
+  final TextEditingController _firstNameController = TextEditingController();
+  final TextEditingController _lastNameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController(); // تأكدي من وجود حقل للباسورد لو مطلوب بالصفحة السابقة أو أضيفيه
+  final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
 
-  String? _selectedFileName;
-  int? _selectedDisabilityIndex;
   int? _selectedGenderIndex;
   DateTime? _selectedDate;
 
   Map<String, String> get texts => isArabic
       ? {
-          'title': 'إكمال الملف الشخصي',
-          'step1': 'البيانات الشخصية',
-          'step2': 'بيانات الإعاقة',
-          'name': 'الاسم الكامل',
-          'email': 'البريد الإلكتروني',
-          'gender': 'النوع',
-          'dob': 'تاريخ الميلاد',
-          'phone': 'رقم الهاتف',
-          'address': 'العنوان بالتفصيل',
-          'disability': 'نوع الإعاقة',
-          'needs': 'الاحتياجات الخاصة',
-          'uploadTitle': 'شهادة إثبات الإعاقة',
-          'uploadHint': 'يرجى رفع ملف PDF أو صورة واضحة',
-          'btnNext': 'استمرار',
-          'btnBack': 'رجوع',
-          'btnSubmit': 'إنشاء الحساب',
-          'success': 'تم اختيار الملف بنجاح',
-        }
+    'title': 'إكمال الملف الشخصي',
+    'firstName': 'الاسم الأول',
+    'lastName': 'الاسم الأخير',
+    'email': 'البريد الإلكتروني',
+    'password': 'كلمة المرور',
+    'gender': 'النوع',
+    'dob': 'تاريخ الميلاد',
+    'phone': 'رقم الهاتف',
+    'address': 'العنوان بالتفصيل',
+    'btnSubmit': 'إنشاء الحساب',
+  }
       : {
-          'title': 'Complete Profile',
-          'step1': 'Personal Info',
-          'step2': 'Disability Details',
-          'name': 'Full Name',
-          'email': 'Email Address',
-          'gender': 'Gender',
-          'dob': 'Date of Birth',
-          'phone': 'Phone Number',
-          'address': 'Detailed Address',
-          'disability': 'Disability Type',
-          'needs': 'Specific Needs',
-          'uploadTitle': 'Disability Certificate',
-          'uploadHint': 'Please upload PDF or Image',
-          'btnNext': 'Continue',
-          'btnBack': 'Back',
-          'btnSubmit': 'Create Account',
-          'success': 'File selected successfully',
-        };
-
-  List<String> get disabilityList => isArabic
-      ? ['بصرية', 'سمعية', 'حركية', 'ذهنية', 'أخرى']
-      : ['Visual', 'Hearing', 'Physical', 'Intellectual', 'Other'];
+    'title': 'Register',
+    'firstName': 'First Name',
+    'lastName': 'Last Name',
+    'email': 'Email Address',
+    'password': 'Password',
+    'gender': 'Gender',
+    'dob': 'Date of Birth',
+    'phone': 'Phone Number',
+    'address': 'Detailed Address',
+    'btnSubmit': 'Continue',
+  };
 
   List<String> get genderList =>
       isArabic ? ['ذكر', 'أنثى'] : ['Male', 'Female'];
 
+  // دالة إظهار الرسائل السريعة
+  void _showSnackBar(String message, {bool isError = true}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? Colors.red : Colors.green,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  // دالة جلب الموقع الحالي
   Future<void> _getCurrentLocation() async {
     bool serviceEnabled;
     LocationPermission permission;
@@ -96,17 +96,79 @@ class _SpecialNeedsRegisterScreenState
 
     setState(() {
       _addressController.text =
-          "${place.street}, ${place.locality}, ${place.country}";
+      "${place.street}, ${place.locality}, ${place.country}";
     });
   }
 
-  Future<void> _pickFile() async {
-    FilePickerResult? result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['pdf', 'jpg', 'png', 'jpeg'],
-    );
-    if (result != null)
-      setState(() => _selectedFileName = result.files.single.name);
+  // 🌐 دالة ربط الـ API وإرسال البيانات وحفظ التوكن
+  Future<void> _registerDisabledUser() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (_selectedGenderIndex == null) {
+      _showSnackBar(isArabic ? "الرجاء اختيار الجنس" : "Please select gender");
+      return;
+    }
+    if (_selectedDate == null) {
+      _showSnackBar(isArabic ? "الرجاء اختيار تاريخ الميلاد" : "Please select Date of Birth");
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    // تجهيز رابط السيرفر
+    final url = Uri.parse('http://10.0.2.2:8089/Auth/register/disabled');
+
+    // تنسيق تاريخ الميلاد ليكون YYYY-MM-DD
+    String formattedBirthDay = "${_selectedDate!.year}-${_selectedDate!.month.toString().padLeft(2, '0')}-${_selectedDate!.day.toString().padLeft(2, '0')}";
+
+    // تجهيز الـ Body بناءً على طلب الـ API والشكل المطلوب
+    final Map<String, dynamic> requestData = {
+      "firstName": _firstNameController.text.trim(),
+      "lastName": _lastNameController.text.trim(),
+      "email": _emailController.text.trim(),
+      "password": _passwordController.text.isNotEmpty ? _passwordController.text : "SecurePassword123!", // يفضل عمل حقل للباسورد في التصميم
+      "gender": _selectedGenderIndex == 0 ? "male" : "female",
+      "birthday": formattedBirthDay,
+      "phoneNumber": _phoneController.text.trim(),
+      "locationId": 1 // قيمة افتراضية أو يمكنك تعديلها ديناميكياً
+    };
+
+    try {
+      final response = await http.post(
+        url,
+        headers: {"Content-Type": "application/json"},
+        body: jsonEncode(requestData),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final responseData = jsonDecode(response.body);
+
+        // استخراج التوكن وحفظه في الـ SharedPreferences فوراً
+        String token = responseData['token'];
+        String email = responseData['email'];
+
+        SharedPreferences prefs = await SharedPreferences.getInstance();
+        await prefs.setString('token', token);
+        await prefs.setString('email', email);
+
+        _showSnackBar(isArabic ? "تم التسجيل بنجاح" : "Registered successfully!", isError: false);
+
+        if (!mounted) return;
+        // الانتقال للشاشة التالية بعد النجاح
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const DisabilityTypePage()),
+        );
+      } else {
+        // التعامل مع أخطاء السيرفر (مثل إيميل مكرر)
+        final errorData = jsonDecode(response.body);
+        _showSnackBar(errorData['message'] ?? (isArabic ? "فشل التسجيل، تأكد من البيانات" : "Registration failed"));
+      }
+    } catch (e) {
+      _showSnackBar(isArabic ? "حدث خطأ في الاتصال بالسيرفر" : "Connection error to server");
+      debugPrint("Register Error: $e");
+    } finally {
+      setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -117,22 +179,17 @@ class _SpecialNeedsRegisterScreenState
     return Directionality(
       textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: isDark
-            ? const Color(0xFF121212)
-            : const Color(0xFFF8FAF9),
+        backgroundColor: isDark ? const Color(0xFF121212) : const Color(0xFFF8FAF9),
         appBar: _buildAppBar(isDark),
         body: SafeArea(
           child: Column(
             children: [
-              _buildStepIndicator(primaryColor, isDark),
               Expanded(
                 child: SingleChildScrollView(
                   padding: EdgeInsets.symmetric(horizontal: 24.w),
                   child: Form(
                     key: _formKey,
-                    child: currentStep == 0
-                        ? _buildStep1(isDark)
-                        : _buildStep2(isDark, primaryColor),
+                    child: _buildStep1(isDark),
                   ),
                 ),
               ),
@@ -144,42 +201,14 @@ class _SpecialNeedsRegisterScreenState
     );
   }
 
-  // --- التعديل هنا في دالة الزراير ---
   Widget _buildBottomButtons(Color primary) {
     return Container(
       padding: EdgeInsets.all(24.r),
       child: Row(
         children: [
-          if (currentStep > 0)
-            Expanded(
-              child: TextButton(
-                onPressed: () => setState(() => currentStep = 0),
-                child: Text(
-                  texts['btnBack']!,
-                  style: const TextStyle(
-                    color: Colors.grey,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-          if (currentStep > 0) SizedBox(width: 15.w),
           Expanded(
-            flex: 2,
             child: ElevatedButton(
-              onPressed: () {
-                if (currentStep == 0) {
-                  setState(() => currentStep = 1);
-                } else {
-                  // الانتقال لصفحة الانتظار عند الضغط على "إنشاء الحساب"
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const AccountCreatedScreen(),
-                    ),
-                  );
-                }
-              },
+              onPressed: _isLoading ? null : _registerDisabledUser, // تعطيل الزر أثناء التحميل
               style: ElevatedButton.styleFrom(
                 backgroundColor: primary,
                 minimumSize: Size(double.infinity, 55.h),
@@ -187,8 +216,10 @@ class _SpecialNeedsRegisterScreenState
                   borderRadius: BorderRadius.circular(15.r),
                 ),
               ),
-              child: Text(
-                currentStep == 0 ? texts['btnNext']! : texts['btnSubmit']!,
+              child: _isLoading
+                  ? const CircularProgressIndicator(color: Colors.white)
+                  : Text(
+                texts['btnSubmit']!,
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
@@ -200,9 +231,6 @@ class _SpecialNeedsRegisterScreenState
       ),
     );
   }
-
-  // ... (بقية الـ Widgets اللي إنتي عاملاها زي ما هي) ...
-  // وضعت لكِ الـ Widgets مختصرة هنا لتقليل حجم الكود، لكنها هي نفس التي في ملفك
 
   PreferredSizeWidget _buildAppBar(bool isDark) {
     return AppBar(
@@ -229,52 +257,9 @@ class _SpecialNeedsRegisterScreenState
         IconButton(
           onPressed: () => setState(() {
             isArabic = !isArabic;
-            _selectedDisabilityIndex = null;
             _selectedGenderIndex = null;
           }),
           icon: const Icon(Icons.language, color: Color(0xFF35CA60)),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStepIndicator(Color primary, bool isDark) {
-    return Container(
-      padding: EdgeInsets.symmetric(vertical: 15.h),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _stepItem(texts['step1']!, 0, primary),
-          Container(
-            width: 50.w,
-            height: 2.h,
-            color: currentStep >= 1 ? primary : Colors.grey.withOpacity(0.3),
-          ),
-          _stepItem(texts['step2']!, 1, primary),
-        ],
-      ),
-    );
-  }
-
-  Widget _stepItem(String label, int step, Color primary) {
-    bool active = currentStep >= step;
-    return Column(
-      children: [
-        CircleAvatar(
-          radius: 15.r,
-          backgroundColor: active ? primary : Colors.grey.withOpacity(0.3),
-          child: Text(
-            "${step + 1}",
-            style: const TextStyle(color: Colors.white, fontSize: 12),
-          ),
-        ),
-        SizedBox(height: 5.h),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 10.sp,
-            color: active ? primary : Colors.grey,
-          ),
         ),
       ],
     );
@@ -284,14 +269,48 @@ class _SpecialNeedsRegisterScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildInputLabel(texts['name']!, isDark),
-        _buildTextField(Icons.person_outline, isDark),
+        SizedBox(height: 20.h),
+        // فصلنا حقل الاسم إلى الاسم الأول والاسم الأخير ليتطابق مع الـ API
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildInputLabel(texts['firstName']!, isDark),
+                  _buildTextField(Icons.person_outline, isDark, controller: _firstNameController, validator: (v) => v!.isEmpty ? "Required" : null),
+                ],
+              ),
+            ),
+            SizedBox(width: 15.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildInputLabel(texts['lastName']!, isDark),
+                  _buildTextField(Icons.person_outline, isDark, controller: _lastNameController, validator: (v) => v!.isEmpty ? "Required" : null),
+                ],
+              ),
+            ),
+          ],
+        ),
         SizedBox(height: 15.h),
         _buildInputLabel(texts['email']!, isDark),
         _buildTextField(
           Icons.email_outlined,
           isDark,
+          controller: _emailController,
           keyboardType: TextInputType.emailAddress,
+          validator: (v) => (v == null || !v.contains('@')) ? "Invalid email" : null,
+        ),
+        SizedBox(height: 15.h),
+        _buildInputLabel(texts['password']!, isDark),
+        _buildTextField(
+          Icons.lock_outline,
+          isDark,
+          controller: _passwordController,
+          isObscure: true,
+          validator: (v) => (v == null || v.length < 6) ? "Short password" : null,
         ),
         SizedBox(height: 15.h),
         Row(
@@ -304,7 +323,7 @@ class _SpecialNeedsRegisterScreenState
                   _buildDropdownManual(
                     genderList,
                     _selectedGenderIndex,
-                    (v) => setState(() => _selectedGenderIndex = v),
+                        (v) => setState(() => _selectedGenderIndex = v),
                     isDark,
                   ),
                 ],
@@ -327,7 +346,9 @@ class _SpecialNeedsRegisterScreenState
         _buildTextField(
           Icons.phone_android_outlined,
           isDark,
+          controller: _phoneController,
           keyboardType: TextInputType.phone,
+          validator: (v) => v!.isEmpty ? "Required" : null,
         ),
         SizedBox(height: 15.h),
         _buildInputLabel(texts['address']!, isDark),
@@ -339,6 +360,7 @@ class _SpecialNeedsRegisterScreenState
           child: TextFormField(
             controller: _addressController,
             style: TextStyle(color: isDark ? Colors.white : Colors.black),
+            validator: (v) => v!.isEmpty ? "Required" : null,
             decoration: InputDecoration(
               prefixIcon: const Icon(
                 Icons.map_outlined,
@@ -360,22 +382,6 @@ class _SpecialNeedsRegisterScreenState
     );
   }
 
-  Widget _buildStep2(bool isDark, Color primary) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildInputLabel(texts['disability']!, isDark),
-        _buildDropdown(isDark),
-        SizedBox(height: 20.h),
-        _buildInputLabel(texts['needs']!, isDark),
-        _buildTextField(Icons.description_outlined, isDark, maxLines: 3),
-        SizedBox(height: 25.h),
-        _buildInputLabel(texts['uploadTitle']!, isDark),
-        _buildUploadCardCentered(isDark, primary),
-      ],
-    );
-  }
-
   Widget _buildInputLabel(String label, bool isDark) => Padding(
     padding: EdgeInsets.only(bottom: 8.h),
     child: Text(
@@ -389,19 +395,25 @@ class _SpecialNeedsRegisterScreenState
   );
 
   Widget _buildTextField(
-    IconData icon,
-    bool isDark, {
-    int maxLines = 1,
-    TextInputType keyboardType = TextInputType.text,
-  }) {
+      IconData icon,
+      bool isDark, {
+        required TextEditingController controller,
+        int maxLines = 1,
+        TextInputType keyboardType = TextInputType.text,
+        bool isObscure = false,
+        String? Function(String?)? validator,
+      }) {
     return Container(
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
         borderRadius: BorderRadius.circular(15.r),
       ),
       child: TextFormField(
+        controller: controller,
         maxLines: maxLines,
+        obscureText: isObscure,
         keyboardType: keyboardType,
+        validator: validator,
         style: TextStyle(color: isDark ? Colors.white : Colors.black),
         decoration: InputDecoration(
           prefixIcon: Icon(icon, color: const Color(0xFF35CA60)),
@@ -415,46 +427,12 @@ class _SpecialNeedsRegisterScreenState
     );
   }
 
-  Widget _buildDropdown(bool isDark) {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 12.w),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-        borderRadius: BorderRadius.circular(15.r),
-      ),
-      child: DropdownButtonFormField<int>(
-        isExpanded: true,
-        dropdownColor: isDark ? const Color(0xFF2C2C2C) : Colors.white,
-        decoration: const InputDecoration(
-          border: InputBorder.none,
-          prefixIcon: Icon(Icons.accessibility, color: Color(0xFF35CA60)),
-        ),
-        value: _selectedDisabilityIndex,
-        hint: Text(
-          texts['disability']!,
-          style: TextStyle(color: Colors.grey.shade500, fontSize: 14.sp),
-        ),
-        items: List.generate(
-          disabilityList.length,
-          (index) => DropdownMenuItem<int>(
-            value: index,
-            child: Text(
-              disabilityList[index],
-              style: TextStyle(color: isDark ? Colors.white : Colors.black),
-            ),
-          ),
-        ),
-        onChanged: (v) => setState(() => _selectedDisabilityIndex = v),
-      ),
-    );
-  }
-
   Widget _buildDropdownManual(
-    List<String> list,
-    int? value,
-    Function(int?) onChanged,
-    bool isDark,
-  ) {
+      List<String> list,
+      int? value,
+      Function(int?) onChanged,
+      bool isDark,
+      ) {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 12.w),
       decoration: BoxDecoration(
@@ -468,7 +446,7 @@ class _SpecialNeedsRegisterScreenState
         value: value,
         items: List.generate(
           list.length,
-          (i) => DropdownMenuItem(
+              (i) => DropdownMenuItem(
             value: i,
             child: Text(
               list[i],
@@ -519,56 +497,6 @@ class _SpecialNeedsRegisterScreenState
                     ? Colors.grey
                     : (isDark ? Colors.white : Colors.black),
                 fontSize: 13.sp,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUploadCardCentered(bool isDark, Color primary) {
-    bool hasFile = _selectedFileName != null;
-    return GestureDetector(
-      onTap: _pickFile,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        width: double.infinity,
-        padding: EdgeInsets.all(24.r),
-        decoration: BoxDecoration(
-          color: hasFile
-              ? primary.withOpacity(0.05)
-              : (isDark ? const Color(0xFF1E1E1E) : Colors.white),
-          borderRadius: BorderRadius.circular(20.r),
-          border: Border.all(
-            color: hasFile ? primary : const Color(0xFF35CA60).withOpacity(0.3),
-            width: 1.5,
-          ),
-        ),
-        child: Column(
-          children: [
-            Icon(
-              hasFile
-                  ? Icons.check_circle_rounded
-                  : Icons.cloud_upload_outlined,
-              size: 40.sp,
-              color: const Color(0xFF35CA60),
-            ),
-            SizedBox(height: 10.h),
-            Text(
-              hasFile ? texts['success']! : texts['uploadTitle']!,
-              style: TextStyle(
-                color: isDark ? Colors.white : Colors.black87,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            SizedBox(height: 5.h),
-            Text(
-              hasFile ? _selectedFileName! : texts['uploadHint']!,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: hasFile ? const Color(0xFF35CA60) : Colors.grey,
-                fontSize: 12.sp,
               ),
             ),
           ],

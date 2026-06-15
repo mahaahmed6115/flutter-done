@@ -2,27 +2,27 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart'; // 1. استيراد المكتبة
 
-// استيراد الثوابت (إذا لم يكن الرابط موجوداً هناك، سيعتمد الكود على الرابط المكتوب بالأسفل)
+// استيراد الثوابت والصفحات الأخرى
 import 'package:hireup/service/ApiConstants.dart';
-
 import 'package:hireup/organization/Jops.dart';
 import 'package:hireup/organization/candaite.dart';
 import 'package:hireup/organization/companymenu.dart';
 import 'package:hireup/organization/post.dart';
-import 'package:hireup/organization/setting.dart';
+import '../constant.dart';
 
 // --- 1. Data Models ---
 class CompanyHomeModel {
   final String companyName;
-  final String companyLogoUrl;
+  final String? companyLogoUrl;
   final int activeJobsCount;
   final int totalApplicantsCount;
   final List<RecentApplicant> recentApplicants;
 
   CompanyHomeModel({
     required this.companyName,
-    required this.companyLogoUrl,
+    this.companyLogoUrl,
     required this.activeJobsCount,
     required this.totalApplicantsCount,
     required this.recentApplicants,
@@ -30,14 +30,13 @@ class CompanyHomeModel {
 
   factory CompanyHomeModel.fromJson(Map<String, dynamic> json) {
     return CompanyHomeModel(
-      companyName: json['companyName'] ?? 'HireUP Business',
-      companyLogoUrl: json['companyLogoUrl'] ?? '',
+      companyName: json['companyName'] ?? json['name'] ?? 'HireUP Business',
+      companyLogoUrl: json['companyLogoUrl'] ?? json['logoUrl'],
       activeJobsCount: json['activeJobsCount'] ?? 0,
       totalApplicantsCount: json['totalApplicantsCount'] ?? 0,
       recentApplicants: (json['recentApplicants'] as List?)
           ?.map((i) => RecentApplicant.fromJson(i))
-          .toList() ??
-          [],
+          .toList() ?? [],
     );
   }
 }
@@ -45,14 +44,14 @@ class CompanyHomeModel {
 class RecentApplicant {
   final int id;
   final String applicantName;
-  final String applicantProfilePictureUrl;
+  final String? applicantProfilePictureUrl;
   final String appliedJobTitle;
   final String appliedAt;
 
   RecentApplicant({
     required this.id,
     required this.applicantName,
-    required this.applicantProfilePictureUrl,
+    this.applicantProfilePictureUrl,
     required this.appliedJobTitle,
     required this.appliedAt,
   });
@@ -61,7 +60,7 @@ class RecentApplicant {
     return RecentApplicant(
       id: json['id'] ?? 0,
       applicantName: json['applicantName'] ?? 'Unknown',
-      applicantProfilePictureUrl: json['applicantProfilePictureUrl'] ?? '',
+      applicantProfilePictureUrl: json['applicantProfilePictureUrl'],
       appliedJobTitle: json['appliedJobTitle'] ?? '',
       appliedAt: json['appliedAt'] ?? '',
     );
@@ -81,37 +80,47 @@ class _HomeState extends State<Home> {
   final Color darkGreen = const Color(0xFF0C7779);
   int _currentIndex = 0;
 
-  // ملاحظة: تأكد من وضع التوكن الصحيح هنا ليعمل الاتصال
-  final String userToken = "";
-
   Future<CompanyHomeModel>? _homeDataFuture;
 
   @override
   void initState() {
     super.initState();
+    // 2. استدعاء جلب البيانات عند تشغيل الصفحة
     _homeDataFuture = fetchHomeData();
   }
 
+  // 3. ميثود جلب البيانات مع إدارة التوكن تلقائياً
   Future<CompanyHomeModel> fetchHomeData() async {
-    // الرابط الذي طلبته
-    const String apiUrl = "http://10.0.2.2:8089/api/Company/home";
+    final String apiUrl = "${ApiConstants.baseUrl}/api/Company/home";
 
     try {
+      // الحصول على التوكن المخزن في الجهاز
+      SharedPreferences prefs = await SharedPreferences.getInstance();
+      String? token = prefs.getString('token'); // تأكد أن الاسم مطابق لما في صفحة الـ Login
+
+      if (token == null || token.isEmpty) {
+        throw Exception('Token not found. Please login again.');
+      }
+
       final response = await http.get(
         Uri.parse(apiUrl),
         headers: {
-          'Authorization': 'Bearer $userToken',
+          'Authorization': 'Bearer $token', // إرسال التوكن تلقائياً
           'Content-Type': 'application/json',
+          'Accept': 'application/json',
         },
-      );
+      ).timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
-        return CompanyHomeModel.fromJson(jsonDecode(response.body));
+        final decodedBody = utf8.decode(response.bodyBytes);
+        return CompanyHomeModel.fromJson(jsonDecode(decodedBody));
+      } else if (response.statusCode == 401) {
+        throw Exception('Session expired (401). Please login again.');
       } else {
         throw Exception('Server Error: ${response.statusCode}');
       }
     } catch (e) {
-      throw Exception('Check Connection: $e');
+      throw Exception('Connection Error: $e');
     }
   }
 
@@ -126,7 +135,7 @@ class _HomeState extends State<Home> {
       _buildFutureWrapper(isDark, bgColor, cardColor, textPrimary),
       const ManageJobsScreen(),
       const CandidatesScreen(),
-      const Notificationspage(),
+      const Center(child: Text("Notifications")),
       const Center(child: Text("Settings")),
     ];
 
@@ -140,6 +149,7 @@ class _HomeState extends State<Home> {
   Widget _buildFutureWrapper(bool isDark, Color bgColor, Color cardColor, Color textPrimary) {
     return RefreshIndicator(
       onRefresh: () async {
+        // تحديث البيانات عند السحب لأسفل
         setState(() {
           _homeDataFuture = fetchHomeData();
         });
@@ -148,11 +158,27 @@ class _HomeState extends State<Home> {
         future: _homeDataFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: CircularProgressIndicator(color: Color(0xFF0C7779)));
           } else if (snapshot.hasError) {
             return Center(
-              child: Text("Error: ${snapshot.error}",
-                  style: const TextStyle(color: Colors.red), textAlign: TextAlign.center),
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: Padding(
+                  padding: const EdgeInsets.all(20.0),
+                  child: Column(
+                    children: [
+                      const Icon(Icons.error_outline, color: Colors.red, size: 40),
+                      SizedBox(height: 10.h),
+                      Text("Error: ${snapshot.error}",
+                          style: const TextStyle(color: Colors.red), textAlign: TextAlign.center),
+                      TextButton(
+                        onPressed: () => setState(() => _homeDataFuture = fetchHomeData()),
+                        child: const Text("Retry"),
+                      )
+                    ],
+                  ),
+                ),
+              ),
             );
           } else if (!snapshot.hasData) {
             return const Center(child: Text("No Data Found"));
@@ -206,8 +232,8 @@ class _HomeState extends State<Home> {
                       child: CircleAvatar(
                         radius: 25,
                         backgroundColor: Colors.white24,
-                        backgroundImage: data.companyLogoUrl.isNotEmpty
-                            ? NetworkImage(data.companyLogoUrl)
+                        backgroundImage: (data.companyLogoUrl != null && data.companyLogoUrl!.isNotEmpty)
+                            ? NetworkImage(data.companyLogoUrl!)
                             : const AssetImage('assets/images/Ellipse.png') as ImageProvider,
                       ),
                     ),
@@ -216,9 +242,9 @@ class _HomeState extends State<Home> {
                 SizedBox(height: 35.h),
                 Row(
                   children: [
-                    _buildQuickStat('${data.activeJobsCount}', 'Jobs', Icons.work_outline, isDark),
+                    _buildQuickStat('${data.activeJobsCount}', 'Jobs', Icons.work_outline),
                     SizedBox(width: 15.w),
-                    _buildQuickStat('${data.totalApplicantsCount}', 'Applicants', Icons.people_outline, isDark),
+                    _buildQuickStat('${data.totalApplicantsCount}', 'Applicants', Icons.people_outline),
                   ],
                 ),
               ],
@@ -237,17 +263,21 @@ class _HomeState extends State<Home> {
                 SizedBox(height: 32.h),
                 _buildSectionHeader('Recent Applicants', textPrimary),
                 SizedBox(height: 16.h),
-                ...data.recentApplicants.map((applicant) => _buildApplicantItem(
-                  applicant.applicantName,
-                  applicant.appliedJobTitle,
-                  applicant.appliedAt.split('T')[0],
-                  cardColor,
-                  textPrimary,
-                  isDark,
-                  applicant.applicantProfilePictureUrl,
-                )),
                 if (data.recentApplicants.isEmpty)
-                  const Center(child: Text("No applicants yet")),
+                  const Center(child: Padding(
+                    padding: EdgeInsets.only(top: 20),
+                    child: Text("No applicants yet"),
+                  ))
+                else
+                  ...data.recentApplicants.map((applicant) => _buildApplicantItem(
+                    applicant.applicantName,
+                    applicant.appliedJobTitle,
+                    applicant.appliedAt.contains('T') ? applicant.appliedAt.split('T')[0] : applicant.appliedAt,
+                    cardColor,
+                    textPrimary,
+                    isDark,
+                    applicant.applicantProfilePictureUrl,
+                  )),
               ],
             ),
           ),
@@ -256,7 +286,6 @@ class _HomeState extends State<Home> {
     );
   }
 
-  // --- UI Helpers (Widgets) ---
   Widget _buildBottomBar(bool isDark, Color cardColor) {
     return Container(
       decoration: BoxDecoration(boxShadow: [
@@ -278,7 +307,7 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget _buildQuickStat(String value, String label, IconData icon, bool isDark) {
+  Widget _buildQuickStat(String value, String label, IconData icon) {
     return Expanded(
       child: Container(
         padding: EdgeInsets.all(18.r),
@@ -324,7 +353,7 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget _buildApplicantItem(String name, String role, String time, Color cardColor, Color textPrimary, bool isDark, String img) {
+  Widget _buildApplicantItem(String name, String role, String time, Color cardColor, Color textPrimary, bool isDark, String? img) {
     return Container(
       margin: EdgeInsets.only(bottom: 12.h),
       padding: EdgeInsets.all(12.r),
@@ -336,8 +365,9 @@ class _HomeState extends State<Home> {
       child: Row(
         children: [
           CircleAvatar(
-            backgroundImage: img.isNotEmpty ? NetworkImage(img) : null,
-            child: img.isEmpty ? Text(name[0]) : null,
+            backgroundColor: navyColor.withOpacity(0.1),
+            backgroundImage: (img != null && img.isNotEmpty) ? NetworkImage(img) : null,
+            child: (img == null || img.isEmpty) ? Text(name[0], style: TextStyle(color: navyColor)) : null,
           ),
           SizedBox(width: 12.w),
           Expanded(

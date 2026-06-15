@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:http/http.dart' as http;
 import '../service/ApiConstants.dart';
-import 'home.dart' hide ApiConstants;
+import '../sign_in_screens/login.dart'; // تأكدي من صحة مسار ملف اللوجن عندك
 
 class OrganizationRegistrationScreen extends StatefulWidget {
   const OrganizationRegistrationScreen({super.key});
@@ -29,10 +29,10 @@ class _OrganizationRegistrationScreenState
   final TextEditingController _linkedInController = TextEditingController();
 
   // --- API Data ---
-  List<dynamic> _industries = [];
   List<dynamic> _locations = [];
-  int? _selectedIndustryId;
+  List<dynamic> _industries = [];
   int? _selectedLocationId;
+  int? _selectedIndustryId;
   bool _isLoadingData = true;
   bool _isSubmitting = false;
 
@@ -42,53 +42,34 @@ class _OrganizationRegistrationScreenState
     _fetchLookups();
   }
 
-  // --- جلب البيانات مع الخطة البديلة (Fallback) ---
+  // --- جلب بيانات المواقع والصناعات من السيرفر ---
   Future<void> _fetchLookups() async {
     try {
-      final responses = await Future.wait([
-        http.get(Uri.parse("${ApiConstants.baseUrl}/api/lookups/industries")),
+      final results = await Future.wait([
         http.get(Uri.parse("${ApiConstants.baseUrl}/api/lookups/locations")),
-      ]).timeout(const Duration(seconds: 10));
+        http.get(Uri.parse("${ApiConstants.baseUrl}/api/lookups/industries")),
+      ]);
 
       setState(() {
-        // Industries
-         if (responses[0].statusCode == 200) {
-           _industries = json.decode(responses[0].body);
-         } else {
-           // بيانات تجريبية لو السيرفر بايز (خطأ 500)
-           _industries = [
-            {"id": 1, "name": "Technology"},
-             {"id": 2, "name": "Finance"},
-            {"id": 3, "name": "Healthcare"}
-           ];
-         }
-
-        // Locations
-        if (responses[1].statusCode == 200) {
-          _locations = json.decode(responses[1].body);
-        } else {
-          _locations = [
-            {"id": 1, "city": "San Francisco", "country": "United States"},
-            {"id": 2, "city": "London", "country": "United Kingdom"}
-          ];
+        if (results[0].statusCode == 200) {
+          _locations = json.decode(results[0].body);
+        }
+        if (results[1].statusCode == 200) {
+          _industries = json.decode(results[1].body);
         }
         _isLoadingData = false;
       });
     } catch (e) {
-      setState(() {
-        _isLoadingData = false;
-        // بيانات طوارئ لو مفيش نت أصلاً
-        _industries = [{"id": 1, "name": "Technology"}];
-        _locations = [{"id": 1, "city": "Default", "country": "Default"}];
-      });
+      setState(() => _isLoadingData = false);
+      _showSnackBar("Error fetching data from server");
     }
   }
 
-  // --- دالة التسجيل (مع إظهار سبب الخطأ على الشاشة) ---
+  // --- دالة التسجيل المحدثة لتوجيه المستخدم للوجن ---
   Future<void> _handleRegistration() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_selectedIndustryId == null || _selectedLocationId == null) {
-      _showSnackBar("Please select industry and location");
+    if (_selectedLocationId == null || _selectedIndustryId == null) {
+      _showSnackBar("Please select both location and industry");
       return;
     }
 
@@ -111,26 +92,33 @@ class _OrganizationRegistrationScreenState
     try {
       final response = await http.post(
         Uri.parse("${ApiConstants.baseUrl}/Auth/register/company"),
-        headers: {"Content-Type": "application/json"},
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
         body: json.encode(requestBody),
       );
 
       setState(() => _isSubmitting = false);
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        _showSnackBar("Registration Successful!", isError: false);
-      } else {
-        // إظهار سبب الفشل في الـ SnackBar
-        String errorDetail = response.body;
-        if (errorDetail.contains("DuplicateEmail")) errorDetail = "Email already exists!";
-        if (errorDetail.contains("Password")) errorDetail = "Password is too weak!";
+        _showSnackBar("Registration Successful! Please login.", isError: false);
 
-        _showSnackBar("Failed: $errorDetail");
-        print("Detailed Error: ${response.body}"); // لسه بنطبع في الـ Run برضه للاحتياط
+        // الانتظار لمدة ثانية ثم التوجه لصفحة اللوجن
+        Future.delayed(const Duration(seconds: 1), () {
+          if (!mounted) return;
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (context) => const Login()),
+                (route) => false, // مسح سجل التنقل لمنع العودة لصفحة التسجيل
+          );
+        });
+      } else {
+        _showSnackBar("Failed: ${response.body}");
       }
     } catch (e) {
       setState(() => _isSubmitting = false);
-      _showSnackBar("Connection error. Is the server running?");
+      _showSnackBar("Connection error. Please check your internet.");
     }
   }
 
@@ -139,7 +127,6 @@ class _OrganizationRegistrationScreenState
       SnackBar(
         content: Text(message),
         backgroundColor: isError ? Colors.red : Colors.green,
-        duration: const Duration(seconds: 4), // وقت أطول للقراءة
       ),
     );
   }
@@ -186,7 +173,6 @@ class _OrganizationRegistrationScreenState
     );
   }
 
-  // --- مكونات واجهة المستخدم ---
   Widget _buildFormBody(bool isDark, Color cardColor, Color inputFill) {
     return Container(
       padding: EdgeInsets.all(24.r),
@@ -208,11 +194,13 @@ class _OrganizationRegistrationScreenState
           _buildTitle("Company Details", isDark),
           _buildField("Company Name", _companyNameController, Icons.business, isDark, inputFill),
 
-          _buildDropdown("Industry", Icons.category, _industries, _selectedIndustryId,
-                  (val) => setState(() => _selectedIndustryId = val), isDark, inputFill),
+          _buildDropdown("Industry", Icons.work_outline, _industries, _selectedIndustryId, (val) {
+            setState(() => _selectedIndustryId = val);
+          }, isDark, inputFill, isIndustry: true),
 
-          _buildDropdown("Location", Icons.location_on, _locations, _selectedLocationId,
-                  (val) => setState(() => _selectedLocationId = val), isDark, inputFill, isLocation: true),
+          _buildDropdown("Location", Icons.location_on_outlined, _locations, _selectedLocationId, (val) {
+            setState(() => _selectedLocationId = val);
+          }, isDark, inputFill),
 
           _buildField("Description", _descriptionController, Icons.info_outline, isDark, inputFill, maxLines: 3),
 
@@ -226,14 +214,25 @@ class _OrganizationRegistrationScreenState
     );
   }
 
-  Widget _buildField(String label, TextEditingController controller, IconData icon, bool isDark, Color fill, {bool isPassword = false, bool isOptional = false, int maxLines = 1}) {
+  Widget _buildDropdown(String label, IconData icon, List<dynamic> items, int? value, Function(int?) onChanged, bool isDark, Color fill, {bool isIndustry = false}) {
     return Padding(
       padding: EdgeInsets.only(bottom: 12.h),
-      child: TextFormField(
-        controller: controller,
-        obscureText: isPassword,
-        maxLines: maxLines,
-        validator: (val) => !isOptional && (val == null || val.isEmpty) ? "Required" : null,
+      child: DropdownButtonFormField<int>(
+        value: value,
+        isExpanded: true,
+        items: items.map((item) {
+          return DropdownMenuItem<int>(
+              value: item['id'],
+              child: Text(
+                isIndustry ? item['name'] : "${item['city']}, ${item['country']}",
+                style: TextStyle(fontSize: 13.sp),
+                overflow: TextOverflow.ellipsis,
+              )
+          );
+        }).toList(),
+        onChanged: onChanged,
+        validator: (val) => val == null ? "Required" : null,
+        dropdownColor: isDark ? const Color(0xFF2C2C2C) : Colors.white,
         decoration: InputDecoration(
           labelText: label,
           prefixIcon: Icon(icon, color: const Color(0xFF35CA60), size: 20.sp),
@@ -245,19 +244,14 @@ class _OrganizationRegistrationScreenState
     );
   }
 
-  Widget _buildDropdown(String label, IconData icon, List<dynamic> items, int? value, Function(int?) onChanged, bool isDark, Color fill, {bool isLocation = false}) {
+  Widget _buildField(String label, TextEditingController controller, IconData icon, bool isDark, Color fill, {bool isPassword = false, bool isOptional = false, int maxLines = 1}) {
     return Padding(
       padding: EdgeInsets.only(bottom: 12.h),
-      child: DropdownButtonFormField<int>(
-        value: value,
-        isExpanded: true,
-        items: items.map((item) {
-          String text = isLocation ? "${item['city']}, ${item['country']}" : "${item['name']}";
-          return DropdownMenuItem<int>(value: item['id'], child: Text(text, style: TextStyle(fontSize: 13.sp)));
-        }).toList(),
-        onChanged: onChanged,
-        validator: (val) => val == null ? "Required" : null,
-        dropdownColor: isDark ? const Color(0xFF2C2C2C) : Colors.white,
+      child: TextFormField(
+        controller: controller,
+        obscureText: isPassword,
+        maxLines: maxLines,
+        validator: (val) => !isOptional && (val == null || val.isEmpty) ? "Required" : null,
         decoration: InputDecoration(
           labelText: label,
           prefixIcon: Icon(icon, color: const Color(0xFF35CA60), size: 20.sp),
@@ -284,6 +278,6 @@ class _OrganizationRegistrationScreenState
   }
 
   Widget _buildHeader() => Container(height: 220.h, decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF0B6A4D), Color(0xFF35CA60)]), borderRadius: BorderRadius.vertical(bottom: Radius.circular(40))));
-  Widget _buildAppBar() => SliverAppBar(backgroundColor: Colors.transparent, elevation: 0, title: const Text("Register Company", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), centerTitle: true);
+  Widget _buildAppBar() => SliverAppBar(backgroundColor: Colors.transparent, elevation: 0, title: const Text("Register Company", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), centerTitle: true, leading: BackButton(color: Colors.white));
   Widget _buildTitle(String text, bool isDark) => Padding(padding: EdgeInsets.only(bottom: 10.h), child: Text(text, style: TextStyle(color: isDark ? Colors.white70 : const Color(0xFF0B6A4D), fontWeight: FontWeight.bold)));
 }

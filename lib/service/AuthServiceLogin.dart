@@ -1,9 +1,9 @@
 import 'dart:convert';
-import 'package:hireup/service/ApiConstants.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 class AuthServiceLogin {
-
+  static const String baseUrl = "http://10.0.2.2:8089";
 
   static Future<Map<String, dynamic>> login({
     required String email,
@@ -11,33 +11,43 @@ class AuthServiceLogin {
   }) async {
     try {
       final response = await http.post(
-        Uri.parse(ApiConstants.login),
-        headers: {
-          "Content-Type": "application/json",
-        },
+        Uri.parse("$baseUrl/Auth"),
+        headers: {"Content-Type": "application/json"},
         body: jsonEncode({
           "email": email,
           "password": password,
+          "firstName": "", // إرسال حقل فارغ كما يتوقع السيرفر
+          "lastName": ""   // إرسال حقل فارغ كما يتوقع السيرفر
         }),
       );
 
-      if (response.statusCode == 200) {
-        // اعتبر response.body JSON
+      // طباعة الـ Response للتأكد مما يرجعه السيرفر فعلياً
+      print("Response Status: ${response.statusCode}");
+      print("Response Body: ${response.body}");
+
+      final data = jsonDecode(response.body);
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        String token = data["token"];
+
+        // حفظ التوكن في ذاكرة الهاتف
+        SharedPreferences prefs = await SharedPreferences.getInstance();
+        await prefs.setString('token', token);
+
         return {
           "success": true,
-          "data": jsonDecode(response.body),
+          "token": token,
         };
       } else {
         return {
           "success": false,
-          "message": jsonDecode(response.body)["message"] ??
-              "Login failed, please try again",
+          "message": data["message"] ?? "بيانات الدخول غير صحيحة"
         };
       }
     } catch (e) {
       return {
         "success": false,
-        "message": "Error: $e",
+        "message": "خطأ في الشبكة: تأكد من تشغيل السيرفر"
       };
     }
   }
