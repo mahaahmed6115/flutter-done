@@ -4,8 +4,8 @@ import 'package:hireup/constant.dart';
 import 'package:hireup/main.dart';
 import 'package:hireup/model/user_model.dart';
 import 'package:hireup/model/user_service.dart';
-
 import 'package:hireup/profile_menu/applications.dart';
+import 'package:hireup/profile_menu/cvgenerator.dart';
 import 'package:hireup/profile_menu/firstaiscreen.dart';
 import 'package:hireup/profile_menu/personal.dart' show PersonalInfoScreen;
 import 'package:hireup/profile_menu/premium.dart';
@@ -202,6 +202,23 @@ class _ProfilemenuState extends State<Profilemenu> {
                           ),
                           _buildMenuItem(
                             context,
+                            Icons.picture_as_pdf_outlined,
+                            'CV Generator',
+                            textColor: primaryTextColor,
+                            onTap: () {
+                              Navigator.pop(context);
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) =>
+                                      const CvGeneratorScreen(),
+                                ),
+                              );
+                            },
+                          ),
+
+                          _buildMenuItem(
+                            context,
                             Icons.assignment_outlined,
                             'Applications',
                             textColor: primaryTextColor,
@@ -216,6 +233,7 @@ class _ProfilemenuState extends State<Profilemenu> {
                               );
                             },
                           ),
+
                           _buildMenuItem(
                             context,
                             Icons.description_outlined,

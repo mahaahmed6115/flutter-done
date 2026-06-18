@@ -57,7 +57,8 @@ class JobService {
         final List data = jsonDecode(res.body);
         return data.map((e) => Job.fromJson(e)).toList();
       } else {
-        print("Popular Jobs Error: ${res.statusCode}");
+        // تم إضافة الـ body هنا للتحقق من تفاصيل الخطأ كما طلبتِ
+        print("Popular Jobs Error: ${res.statusCode} - ${res.body}");
       }
     } catch (e) {
       print("Error: $e");
