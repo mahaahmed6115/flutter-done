@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:hireup/ai/webviewcvgenerator.dart';
 import 'package:http/http.dart' as http;
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -42,7 +43,6 @@ class _CvGeneratorScreenState extends State<CvGeneratorScreen> {
       });
       body["cv_type"] = _cvType;
 
-      // طباعة البيانات للتأكد من إرسال "enhanced" أو "normal" للسيرفر
       print("بيانات الداتا اللي رايحة للسيرفر: $body");
 
       final response = await http.post(
@@ -55,7 +55,8 @@ class _CvGeneratorScreenState extends State<CvGeneratorScreen> {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) => WebViewScreen(htmlContent: response.body),
+            builder: (context) =>
+                Webviewcvgenerator(htmlContent: response.body),
           ),
         );
       } else {
@@ -75,82 +76,139 @@ class _CvGeneratorScreenState extends State<CvGeneratorScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text("CV Generator"),
-        backgroundColor: const Color(0xFF5E8D5E),
+        title: const Text(
+          "HireUp AI",
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+            fontSize: 22,
+          ),
+        ),
+        backgroundColor: const Color(0xFF1B3B2B),
+        elevation: 0,
+        centerTitle: true,
       ),
       body: SingleChildScrollView(
-        padding: EdgeInsets.all(20.w),
         child: Column(
           children: [
-            ..._controllers.entries.map(
-              (entry) => Padding(
-                padding: EdgeInsets.only(bottom: 15.h),
-                child: TextField(
-                  controller: entry.value,
-                  decoration: InputDecoration(
-                    labelText: entry.key.replaceAll('_', ' ').toUpperCase(),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12.r),
-                    ),
-                  ),
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.symmetric(vertical: 30.h, horizontal: 20.w),
+              decoration: const BoxDecoration(
+                color: Color(0xFF1B3B2B),
+                borderRadius: BorderRadius.only(
+                  bottomLeft: Radius.circular(40),
+                  bottomRight: Radius.circular(40),
                 ),
               ),
+              child: Column(
+                children: [
+                  Text(
+                    "Professional CV Builder",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 24.sp,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  SizedBox(height: 10.h),
+                  Text(
+                    "Transform your data into a masterpiece",
+                    style: TextStyle(color: Colors.white70, fontSize: 14.sp),
+                  ),
+                ],
+              ),
             ),
-            DropdownButtonFormField<String>(
-              value: _cvType,
-              items: [
-                "normal",
-                "enhanced",
-              ].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
-              onChanged: (val) => setState(() => _cvType = val!),
-              decoration: const InputDecoration(labelText: "CV Mode"),
-            ),
-            SizedBox(height: 30.h),
-            _isLoading
-                ? const CircularProgressIndicator()
-                : SizedBox(
+            Padding(
+              padding: EdgeInsets.all(20.w),
+              child: Column(
+                children: [
+                  ..._controllers.entries.map(
+                        (entry) => Padding(
+                      padding: EdgeInsets.only(bottom: 20.h),
+                      child: TextField(
+                        controller: entry.value,
+                        decoration: InputDecoration(
+                          labelText: entry.key
+                              .replaceAll('_', ' ')
+                              .toUpperCase(),
+                          labelStyle: const TextStyle(color: Color(0xFF1B3B2B)),
+                          filled: true,
+                          fillColor: const Color(0xFFF0F2F0),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(15.r),
+                            borderSide: BorderSide.none,
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(15.r),
+                            borderSide: const BorderSide(
+                              color: Color(0xFF1B3B2B),
+                              width: 2,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0F2F0),
+                      borderRadius: BorderRadius.circular(15.r),
+                    ),
+                    padding: EdgeInsets.symmetric(horizontal: 15.w),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButtonFormField<String>(
+                        value: _cvType,
+                        items: ["normal", "enhanced"]
+                            .map(
+                              (e) => DropdownMenuItem(
+                            value: e,
+                            child: Text(e.toUpperCase()),
+                          ),
+                        )
+                            .toList(),
+                        onChanged: (val) => setState(() => _cvType = val!),
+                        decoration: const InputDecoration(
+                          labelText: "CV MODE",
+                          border: InputBorder.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 40.h),
+                  _isLoading
+                      ? const CircularProgressIndicator(
+                    color: Color(0xFF1B3B2B),
+                  )
+                      : SizedBox(
                     width: double.infinity,
-                    height: 55.h,
+                    height: 60.h,
                     child: ElevatedButton(
                       onPressed: _generateCv,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF5E8D5E),
+                        backgroundColor: const Color(0xFF1B3B2B),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15.r),
+                        ),
                       ),
-                      child: const Text("Generate CV"),
+                      child: const Text(
+                        "GENERATE PREMIUM CV",
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
                   ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
-    );
-  }
-}
-
-class WebViewScreen extends StatefulWidget {
-  final String htmlContent;
-  const WebViewScreen({super.key, required this.htmlContent});
-
-  @override
-  State<WebViewScreen> createState() => _WebViewScreenState();
-}
-
-class _WebViewScreenState extends State<WebViewScreen> {
-  late WebViewController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..loadHtmlString(widget.htmlContent);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text("CV Preview")),
-      body: WebViewWidget(controller: _controller),
     );
   }
 }

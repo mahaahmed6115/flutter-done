@@ -27,7 +27,7 @@ class _ChatPageState extends State<ChatPage> {
 
     try {
       // ملحوظة: تم استخدام 10.0.2.2 بدلاً من localhost ليعمل على الـ Emulator
-      final url = Uri.parse('http://10.0.2.2:8000/chat');
+      final url = Uri.parse('http://10.0.2.2:7000/chat');
 
       final response = await http.post(
         url,

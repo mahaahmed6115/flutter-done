@@ -6,7 +6,7 @@ import 'package:hireup/service/AuthServiceLogin.dart';
 import 'package:hireup/sign_in_screens/selectionrole.dart';
 import 'package:jwt_decoder/jwt_decoder.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../disable_people/recommended_Jobs.dart';
+import '../disable_people/HomeDisable.dart';
 import '../organization/home.dart';
 
 class Login extends StatefulWidget {

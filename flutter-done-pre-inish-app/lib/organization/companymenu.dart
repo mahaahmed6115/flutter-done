@@ -4,7 +4,7 @@ import 'package:hireup/organization/cvclassification.dart' show CVClassification
 import 'package:hireup/sign_in_screens/login.dart';
 import 'package:shared_preferences/shared_preferences.dart'; // 🌟 تم إضافة الحزمة
 import 'package:jwt_decoder/jwt_decoder.dart'; // 🌟 تم إضافة الحزمة
-import 'cvSorting.dart';
+import 'resumeranker.dart';
 
 class CompanyMenu extends StatefulWidget {
   const CompanyMenu({super.key});
@@ -134,7 +134,7 @@ class _CompanyMenuState extends State<CompanyMenu> {
                     ),
                     _buildItem(
                       icon: Icons.analytics_outlined,
-                      title: 'Cv Sorting',
+                      title: 'Resume Ranker',
                       isDark: isDark,
                       itemBg: itemBg,
                       iconColor: iconColor,
@@ -144,7 +144,7 @@ class _CompanyMenuState extends State<CompanyMenu> {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => const AnalyzeCvPage(),
+                            builder: (context) => const ResumeRankerPage(),
                           ),
                         );
                       },
